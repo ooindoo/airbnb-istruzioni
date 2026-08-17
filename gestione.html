@@ -451,8 +451,11 @@ body {
 
 .doc-actions {
   display: flex;
+  flex-direction: column;
   border-top: 1px solid var(--border-inner);
 }
+.doc-actions-row { display: flex; }
+.doc-actions-row + .doc-actions-row { border-top: 1px solid var(--border-inner); }
 .doc-action {
   flex: 1;
   padding: 13px 8px;
@@ -998,17 +1001,26 @@ function docCard(doc) {
   const badgeTxt = isPending ? 'Da inserire' : 'Inserito ✓';
   const isEditing = editingIds.has(doc.id);
 
-  const primaryActionBtn = isPending
-    ? `<button class="doc-action confirm" data-action="inserisci" data-id="${doc.id}">
-        <span class="spinner-inline"></span>
-        <span class="doc-action-label">✓ Segna come inserito in Ross1000</span>
-      </button>`
-    : `<button class="doc-action delete" data-action="elimina" data-id="${doc.id}">
-        <span class="spinner-inline"></span>
-        <span class="doc-action-label">🗑 Elimina documento</span>
-      </button>`;
+  const confirmBtn = `<button class="doc-action confirm" data-action="inserisci" data-id="${doc.id}">
+      <span class="spinner-inline"></span>
+      <span class="doc-action-label">✓ Segna come inserito in Ross1000</span>
+    </button>`;
 
   const modificaBtn = `<button class="doc-action" data-action="modifica" data-id="${doc.id}">✏️ Modifica</button>`;
+
+  const eliminaBtn = `<button class="doc-action delete" data-action="elimina" data-id="${doc.id}">
+      <span class="spinner-inline"></span>
+      <span class="doc-action-label">🗑 Elimina${isPending ? '' : ' documento'}</span>
+    </button>`;
+
+  const actionsHTML = isPending
+    ? `<div class="doc-actions">
+        <div class="doc-actions-row">${confirmBtn}</div>
+        <div class="doc-actions-row">${modificaBtn}${eliminaBtn}</div>
+      </div>`
+    : `<div class="doc-actions">
+        <div class="doc-actions-row">${modificaBtn}${eliminaBtn}</div>
+      </div>`;
 
   const bodyHTML = isEditing
     ? editFormHTML(doc)
@@ -1018,7 +1030,7 @@ function docCard(doc) {
         <div class="guest-detail-title">Ospite ${i + 1}</div>
         ${guestFieldRows(o)}
       </div>`).join('')}</div>
-    <div class="doc-actions">${primaryActionBtn}${modificaBtn}</div>`;
+    ${actionsHTML}`;
 
   return `
 <div class="doc-card ${isEditing ? 'open' : ''}" id="card-${doc.id}">
