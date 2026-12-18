@@ -587,6 +587,8 @@ body {
       </div>
     </div>
 
+    <button type="button" class="outline-btn" id="export-btn">⬇️ Esporta Excel (tutti i check-in)</button>
+
     <!-- Lista da inserire -->
     <div id="pending-list"></div>
 
@@ -709,6 +711,47 @@ document.getElementById('printBtn').addEventListener('click', () => window.print
 // ── DOCS ──
 
 let docsCache = [];
+
+// ── ESPORTA (CSV apribile in Excel) ──
+// Una riga per ospite, stesse colonne della tabella CheckIn del file Excel
+// (+ "Stato"). Separatore ";" e BOM UTF-8 per Excel in italiano.
+
+function exportCsv() {
+  const header = ['Data check-in', 'Data check-out', 'Sesso', 'Cognome', 'Nome',
+    'Data di nascita', 'Cittadinanza', 'Luogo di nascita', 'Luogo di residenza',
+    'Tipo documento', 'Numero documento', 'Luogo di rilascio',
+    'Indirizzo di residenza', 'Codice Fiscale', 'Ospite', 'Stato'];
+  const itDate = iso => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso))
+    ? iso.slice(0, 10).split('-').reverse().join('/') : (iso || '');
+  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+  const rows = [...docsCache]
+    .sort((a, b) => String(a.checkIn).localeCompare(String(b.checkIn)))
+    .flatMap(d => (d.ospiti || []).map((o, i) => [
+      itDate(d.checkIn), itDate(d.checkOut), o.sesso, o.cognome, o.nome,
+      itDate(o.dataNascita), o.cittadinanza, o.luogoNascita, o.luogoResidenza,
+      o.tipoDocumento, o.numeroDocumento, o.luogoRilascio,
+      o.indirizzoResidenza, o.codiceFiscale, `Ospite ${i + 1}`,
+      d.stato === 'inserito' ? 'Inserito' : 'Da inserire'
+    ]));
+
+  const csv = '﻿' + [header, ...rows].map(r => r.map(cell).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Check-in ospiti ${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  toast(`✓ Esportate ${rows.length} righe`);
+}
+
+$('export-btn').addEventListener('click', async () => {
+  await loadDocs();
+  if (!docsCache.length) { toast('Nessun check-in da esportare'); return; }
+  exportCsv();
+});
 let editingIds = new Set();
 
 async function loadDocs() {
