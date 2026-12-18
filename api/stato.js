@@ -1,6 +1,6 @@
 const { requireAuth } = require('./_auth');
 const { readMetadata, writeMetadata } = require('./_metadata');
-const { appendRowToExcel } = require('./_graph');
+const { pushDocToExcel, saveExcelResult } = require('./_excelSync');
 
 module.exports = async (req, res) => {
   if (!requireAuth(req, res)) return;
@@ -28,37 +28,16 @@ module.exports = async (req, res) => {
 
   await writeMetadata(docs);
 
+  let excel = null;
   if (stato === 'inserito') {
-    const ospiti = doc.ospiti || [];
-    // Sequenziale, non in parallelo: ogni chiamata ruota il refresh token
-    // Graph su Blob, due chiamate concorrenti userebbero lo stesso token
-    // già consumato e la seconda fallirebbe.
-    for (let i = 0; i < ospiti.length; i++) {
-      const o = ospiti[i];
-      try {
-        await appendRowToExcel({
-          checkIn: doc.checkIn,
-          checkOut: doc.checkOut,
-          sesso: o.sesso,
-          cognome: o.cognome,
-          nome: o.nome,
-          dataNascita: o.dataNascita,
-          cittadinanza: o.cittadinanza,
-          luogoNascita: o.luogoNascita,
-          luogoResidenza: o.luogoResidenza,
-          tipoDocumento: o.tipoDocumento,
-          numeroDocumento: o.numeroDocumento,
-          luogoRilascio: o.luogoRilascio,
-          indirizzoResidenza: o.indirizzoResidenza,
-          codiceFiscale: o.codiceFiscale,
-          etichettaOspite: `Ospite ${i + 1}`
-        });
-      } catch (e) {
-        console.error(`Push Excel fallito per Ospite ${i + 1}:`, e.message);
-      }
+    excel = await pushDocToExcel(doc);
+    try {
+      await saveExcelResult(id, excel);
+    } catch (e) {
+      console.error('Salvataggio esito Excel fallito:', e.message);
     }
   }
 
   res.setHeader('Content-Type', 'application/json');
-  res.status(200).json({ ok: true });
+  res.status(200).json({ ok: true, excel });
 };

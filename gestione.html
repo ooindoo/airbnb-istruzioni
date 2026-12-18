@@ -391,6 +391,7 @@ body {
 }
 .doc-badge.pending { background: #FFF0F3; color: var(--red); }
 .doc-badge.inserito { background: #EDF8F1; color: #2A7A45; }
+.doc-badge.excel-ko { background: #FFF4E5; color: #B25E00; }
 
 .doc-chevron {
   font-size: 13px;
@@ -475,6 +476,26 @@ body {
 .doc-action + .doc-action { border-left: 1px solid var(--border-inner); }
 .doc-action.confirm { color: #2A7A45; }
 .doc-action.delete { color: var(--red); }
+.doc-action.retry { color: #B25E00; }
+.excel-note {
+  margin: 0 16px 12px;
+  padding: 10px 12px;
+  background: #FFF4E5;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #7A4100;
+  line-height: 1.4;
+}
+.excel-alert {
+  background: #FFF4E5;
+  border: 1px solid #F5D3A6;
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  font-size: 14px;
+  color: #7A4100;
+  line-height: 1.4;
+}
+.excel-alert strong { color: #B25E00; }
 .doc-action:disabled { opacity: 0.6; cursor: default; }
 
 .edit-actions { display: flex; gap: 10px; margin-top: 16px; }
@@ -587,6 +608,8 @@ body {
       </div>
     </div>
 
+    <div class="excel-alert" id="excel-alert" style="display:none"></div>
+
     <button type="button" class="outline-btn" id="export-btn">⬇️ Esporta Excel (tutti i check-in)</button>
 
     <!-- Lista da inserire -->
@@ -609,12 +632,12 @@ body {
 const $ = id => document.getElementById(id);
 let toastTimer;
 
-function toast(msg) {
+function toast(msg, ms = 2200) {
   const el = $('toast');
   el.textContent = msg;
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), ms);
 }
 
 function fmtDate(iso) {
@@ -782,6 +805,17 @@ function render() {
     $('badge-label').textContent = 'da inserire in Ross1000';
   }
 
+  // Avviso invii Excel falliti
+  const ko = inseriti.filter(excelKo);
+  const alertEl = $('excel-alert');
+  if (ko.length) {
+    alertEl.style.display = 'block';
+    alertEl.innerHTML = `⚠️ <strong>${ko.length === 1 ? '1 check-in non è arrivato' : `${ko.length} check-in non sono arrivati`} nell'Excel.</strong> Premi “Rimanda su Excel” nella scheda qui sotto.`;
+  } else {
+    alertEl.style.display = 'none';
+  }
+  inseriti.sort((a, b) => excelKo(b) - excelKo(a));
+
   // Pending list
   const pendingList = $('pending-list');
   if (pending.length === 0) {
@@ -806,6 +840,13 @@ function render() {
   } else {
     sec.style.display = 'block';
     list.innerHTML = inseriti.map(docCard).join('');
+    // Con invii Excel falliti la sezione si apre da sola e la scheda
+    // interessata (prima della lista) è già espansa.
+    if (ko.length) {
+      list.classList.add('open');
+      $('inseriti-toggle').classList.add('open');
+      ko.forEach(d => $(`card-${d.id}`)?.classList.add('open'));
+    }
   }
 
   bindActions();
@@ -1038,10 +1079,22 @@ function bindEditForm(docId) {
   });
 }
 
+// Invio su Excel fallito (anche solo per un ospite). I check-in senza
+// doc.excel sono precedenti a questo controllo e si considerano a posto.
+function excelKo(d) {
+  return d.stato === 'inserito' && !!d.excel && !d.excel.ok;
+}
+
+function excelMancanti(d) {
+  const n = (d.ospiti || []).length - (d.excel?.inviati || []).length;
+  return n === 1 ? '1 ospite' : `${n} ospiti`;
+}
+
 function docCard(doc) {
   const isPending = doc.stato === 'pending';
-  const badgeCls = isPending ? 'pending' : 'inserito';
-  const badgeTxt = isPending ? 'Da inserire' : 'Inserito ✓';
+  const isKo = excelKo(doc);
+  const badgeCls = isPending ? 'pending' : isKo ? 'excel-ko' : 'inserito';
+  const badgeTxt = isPending ? 'Da inserire' : isKo ? 'Excel non aggiornato' : 'Inserito ✓';
   const isEditing = editingIds.has(doc.id);
 
   const confirmBtn = `<button class="doc-action confirm" data-action="inserisci" data-id="${doc.id}">
@@ -1056,12 +1109,22 @@ function docCard(doc) {
       <span class="doc-action-label">🗑 Elimina${isPending ? '' : ' documento'}</span>
     </button>`;
 
+  const retryBtn = `<button class="doc-action retry" data-action="reinvia" data-id="${doc.id}">
+      <span class="spinner-inline"></span>
+      <span class="doc-action-label">↻ Rimanda su Excel</span>
+    </button>`;
+
+  const excelNoteHTML = isKo
+    ? `<div class="excel-note">Inserito in Ross1000, ma ${excelMancanti(doc)} non ${excelMancanti(doc).startsWith('1 ') ? 'è arrivato' : 'sono arrivati'} nell'Excel.${doc.excel.errore ? `<br/><small>Errore: ${esc(doc.excel.errore)}</small>` : ''}</div>`
+    : '';
+
   const actionsHTML = isPending
     ? `<div class="doc-actions">
         <div class="doc-actions-row">${confirmBtn}</div>
         <div class="doc-actions-row">${modificaBtn}${eliminaBtn}</div>
       </div>`
     : `<div class="doc-actions">
+        ${isKo ? `<div class="doc-actions-row">${retryBtn}</div>` : ''}
         <div class="doc-actions-row">${modificaBtn}${eliminaBtn}</div>
       </div>`;
 
@@ -1073,6 +1136,7 @@ function docCard(doc) {
         <div class="guest-detail-title">Ospite ${i + 1}</div>
         ${guestFieldRows(o)}
       </div>`).join('')}</div>
+    ${excelNoteHTML}
     ${actionsHTML}`;
 
   return `
@@ -1126,17 +1190,53 @@ function bindActions() {
           body: JSON.stringify({ id, stato: 'inserito' })
         });
         if (!res.ok) throw new Error();
+        const data = await res.json().catch(() => ({}));
         const doc = docsCache.find(d => d.id === id);
         if (doc) {
           doc.stato = 'inserito';
           doc.inseritoAt = new Date().toISOString();
+          if (data.excel) doc.excel = data.excel;
         }
-        toast('✓ Segnato come inserito');
+        if (data.excel && !data.excel.ok) {
+          toast('⚠️ Inserito, ma Excel non aggiornato', 5000);
+        } else {
+          toast('✓ Segnato come inserito');
+        }
         render();
       } catch (err) {
         if (err.message !== 'session') {
           toast('Errore — riprova');
           card?.classList.remove('fading');
+          setActionBusy(btn, false);
+        }
+      }
+    });
+  });
+
+  document.querySelectorAll('[data-action="reinvia"]').forEach(btn => {
+    btn.addEventListener('click', async e => {
+      e.stopPropagation();
+      const id = btn.dataset.id;
+      setActionBusy(btn, true, 'Invio in corso...');
+      try {
+        const res = await apiFetch('/api/reinvia-excel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id })
+        });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        const doc = docsCache.find(d => d.id === id);
+        if (doc && data.excel) doc.excel = data.excel;
+        if (data.excel?.ok) {
+          toast('✓ Inviato su Excel');
+        } else {
+          toast('⚠️ Excel ancora non raggiungibile — riprova più tardi', 5000);
+        }
+        render();
+      } catch (err) {
+        if (err.message !== 'session') {
+          toast('Errore — riprova');
           setActionBusy(btn, false);
         }
       }
