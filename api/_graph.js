@@ -75,7 +75,7 @@ async function fetchRowRange(accessToken, fileId, tableRowIndex, attempt = 1) {
   const MAX_ATTEMPTS = 4;
 
   const rangeRes = await fetch(
-    `https://graph.microsoft.com/v1.0/me/drive/items/${fileId}/workbook/tables/${TABLE_NAME}/rows/${tableRowIndex}/range`,
+    `https://graph.microsoft.com/v1.0/me/drive/items/${fileId}/workbook/tables/${TABLE_NAME}/rows/itemAt(index=${tableRowIndex})/range`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
   const rangeData = await rangeRes.json();
@@ -169,8 +169,17 @@ async function appendRowToExcel(rowData) {
   // preventiva: la riga appena creata non è sempre immediatamente
   // leggibile da una richiesta successiva (consistenza eventuale lato
   // Excel Online) — fetchRowRange() ritenta comunque in caso di errore.
+  //
+  // La riga a questo punto è già nel file: un errore qui NON deve far
+  // considerare fallito l'invio, altrimenti "Rimanda su Excel" la
+  // duplicherebbe. Le colonne data della tabella hanno comunque già il
+  // formato giusto, quindi è solo un tentativo in più.
   await sleep(300);
-  await setDateColumnsFormat(accessToken, fileId, added.index);
+  try {
+    await setDateColumnsFormat(accessToken, fileId, added.index);
+  } catch (e) {
+    console.warn(`Riga Excel aggiunta, formato data non impostato: ${e.message}`);
+  }
 }
 
 module.exports = { getAccessToken, appendRowToExcel };
